@@ -1,7 +1,13 @@
 import { domains, questions } from "./questions.js";
+import { createPerformanceReport } from "./report.js";
 
 const app = document.querySelector("#app");
 const confirmDialog = document.querySelector("#confirm");
+const credits = {
+  signature: document.querySelector("#firma-del-simulador").textContent.trim(),
+  legalNotice: document.querySelector("#aviso-legal").textContent.trim(),
+};
+document.querySelector(".credits-section [data-credit]").textContent = credits.signature;
 const storeKey = "it-specialist-cybersecurity-attempt-v1";
 const timeLimit = 50 * 60 * 1000;
 const letters = ["A", "B", "C", "D"];
@@ -108,7 +114,11 @@ function renderHome() {
       <div>
         <h1 id="hero-title">Simulacro de Cybersecurity</h1>
         <p class="hero-copy">Practica para IT Specialist con preguntas originales de los cinco dominios. Al entregar, revisa tus respuestas, la solución y la explicación de cada pregunta.</p>
-        <div class="actions"><button class="button primary" type="button" data-action="begin">Iniciar simulacro</button></div>
+        <div class="actions">
+          <button class="button primary" type="button" data-action="begin">Iniciar simulacro</button>
+          <a class="hero-about" href="#acerca">Acerca del simulador</a>
+        </div>
+        <p class="credit hero-credit">${escape(credits.signature)}</p>
       </div>
       <div class="hero-details">
         <h2>Formato de práctica</h2>
@@ -239,31 +249,62 @@ function renderReview() {
   toggle.textContent = "Expandir todas";
 }
 
+function performanceSummary() {
+  const total = attempt.items.length;
+  const correct = attempt.items.filter(item => check(item) === "correct").length;
+  const blanks = total - answeredCount();
+  return {
+    total, correct, blanks,
+    incorrect: total - correct - blanks,
+    percentage: Math.round(correct * 100 / total),
+    elapsed: timeText(attempt.ended - attempt.started),
+    completed: new Intl.DateTimeFormat("es-SV", { dateStyle: "long" }).format(attempt.ended),
+    domains: domains.map(domain => {
+      const items = attempt.items.filter(item => questionById.get(item.id).domain === domain.id);
+      return {
+        ...domain,
+        total: items.length,
+        correct: items.filter(item => check(item) === "correct").length,
+      };
+    }),
+  };
+}
+
+function downloadReport() {
+  const report = createPerformanceReport(performanceSummary(), credits);
+  const url = URL.createObjectURL(report);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Informe-IT-Specialist-Cybersecurity.pdf";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
 function renderResults(moveFocus = false) {
   timerNode = null;
-  const total = attempt.items.length;
-  const score = attempt.items.filter(item => check(item) === "correct").length;
-  const blanks = total - answeredCount();
+  const summary = performanceSummary();
   app.innerHTML = `
     <section class="results-head" aria-labelledby="results-title">
-      <h1 id="results-title" tabindex="-1">Resultados del simulacro</h1>
-      <p class="result-msg">${attempt.reason === "timeout" ? "El tiempo terminó y el simulacro se entregó automáticamente." : "Tu intento está completo. Revisa tus respuestas y las explicaciones."}</p>
+      <div>
+        <h1 id="results-title" tabindex="-1">Resultados del simulacro</h1>
+        <p class="credit results-credit">${escape(credits.signature)}</p>
+        <p class="result-msg">${attempt.reason === "timeout" ? "El tiempo terminó y el simulacro se entregó automáticamente." : "Tu intento está completo. Revisa tus respuestas y las explicaciones."}</p>
+      </div>
+      <button class="button secondary" type="button" data-action="report">Descargar informe PDF</button>
     </section>
     <div class="result-grid">
       <section class="card" aria-labelledby="score-title">
         <h2 id="score-title">Puntuación de práctica</h2>
-        <p class="score">${Math.round(score * 100 / total)} %</p>
-        <p class="score-sub">${score} de ${total} correctas</p>
-        <div class="score-meta"><span>${blanks} sin responder</span><span>Tiempo · ${timeText(attempt.ended - attempt.started)}</span></div>
+        <p class="score">${summary.percentage} %</p>
+        <p class="score-sub">${summary.correct} de ${summary.total} correctas</p>
+        <div class="score-meta"><span>${summary.blanks} sin responder</span><span>Tiempo · ${summary.elapsed}</span></div>
       </section>
       <section class="card" aria-labelledby="domain-results-title">
         <h2 id="domain-results-title">Resultados por dominio</h2>
-        ${domains.map(domain => {
-          const items = attempt.items.filter(item => questionById.get(item.id).domain === domain.id);
-          const correct = items.filter(item => check(item) === "correct").length;
-          return `<div class="domain-row"><span id="domain-label-${domain.id}">${escape(domain.name)}</span>
-            <strong>${correct}/${items.length}</strong><progress value="${correct}" max="${items.length}" aria-labelledby="domain-label-${domain.id}"></progress></div>`;
-        }).join("")}
+        ${summary.domains.map(domain => `<div class="domain-row"><span id="domain-label-${domain.id}">${escape(domain.name)}</span>
+          <strong>${domain.correct}/${domain.total}</strong><progress value="${domain.correct}" max="${domain.total}" aria-labelledby="domain-label-${domain.id}"></progress></div>`).join("")}
       </section>
     </div>
     <section aria-labelledby="review-title">
@@ -339,6 +380,9 @@ app.addEventListener("click", event => {
       ask("Entregar simulacro", description, "Entregar ahora", () => submit());
       break;
     }
+    case "report":
+      downloadReport();
+      break;
     case "expand": {
       const expanded = button.textContent === "Contraer todas";
       document.querySelectorAll(".review-item").forEach(item => { item.open = !expanded; });
