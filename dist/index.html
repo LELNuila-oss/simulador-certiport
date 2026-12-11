@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <meta name="description" content="Simulacro independiente de IT Specialist Cybersecurity con 44 preguntas, ejercicios de arrastrar y soltar y análisis de logs.">
   <meta name="theme-color" content="#101d30">
   <title>Simulador IT Specialist Cybersecurity</title>
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -15,7 +16,10 @@
   <header class="topbar">
     <div class="shell topbar-inner">
       <div class="brand"><span class="brand-mark" aria-hidden="true">IT</span><span>IT Specialist <span class="brand-divider">/</span> Cybersecurity</span></div>
-      <span class="site-label">Simulador independiente</span>
+      <div class="header-actions">
+        <span class="site-label">Simulador independiente</span>
+        <button class="button secondary theme-toggle" id="theme-toggle" type="button" aria-pressed="false" hidden>Modo oscuro</button>
+      </div>
     </div>
   </header>
   <main class="shell" id="main">
