@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { domains, questions } from "../dist/questions.js";
+import { practicalQuestions } from "../dist/practical-questions.js";
 import { createPerformanceReport } from "../dist/report.js";
 
 const html = readFileSync(new URL("../dist/index.html", import.meta.url), "utf8");
@@ -22,7 +23,7 @@ function render(savedAttempt = null) {
     return elements.get(selector);
   };
   runInNewContext(source, {
-    domains, questions, createPerformanceReport,
+    domains, questions, practicalQuestions, createPerformanceReport,
     localStorage: { getItem: () => JSON.stringify(savedAttempt) },
     document: { querySelector: element, addEventListener() {} },
     window: { setInterval() {} },

@@ -182,3 +182,45 @@ dialog::backdrop { background: #0b182bbb; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+.format-note { color: #d5e1ea; margin-top: 14px; font-size: .9rem; }
+.evidence {
+  margin: 15px 0; padding: 13px 15px; border-radius: 9px; background: var(--navy);
+  color: #e5f2f2; font-size: .9rem; line-height: 1.65; white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.match-help { margin: 13px 0 10px; color: var(--muted); }
+.match-bank { display: flex; gap: 8px; flex-wrap: wrap; list-style: none; padding: 0; margin: 0 0 13px; }
+.match-bank li, .placed-card {
+  background: var(--green-soft); color: #07594d; border: 1px solid #91cabb;
+  border-radius: 8px; padding: 7px 10px; font-size: .92rem; overflow-wrap: anywhere;
+}
+[data-drag-option] { cursor: grab; }
+[data-drag-option]:active { cursor: grabbing; }
+.match-rows { display: grid; gap: 8px; margin-bottom: 20px; }
+.match-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 7px 10px; padding: 10px; border: 1px dashed #8197a6; border-radius: 9px;
+  align-items: center;
+}
+.match-row.drop-active { background: var(--green-soft); outline: 2px solid var(--green); }
+.match-row label { font-weight: 650; }
+.match-row select {
+  grid-column: 2; grid-row: 1; padding: 7px; min-width: 0; width: 100%; min-height: 42px;
+  color: var(--ink); border: 1px solid var(--line); border-radius: 7px; background: white;
+}
+.placed-card { grid-column: 2; }
+.jump.partial { background: var(--amber-soft); color: var(--amber); border-color: #d9ad64; }
+.review-matches { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.review-matches li { background: var(--wash); border-radius: 8px; padding: 9px 12px; }
+.review-matches span { display: block; }
+@media (max-width: 560px) {
+  .match-row { grid-template-columns: minmax(0, 1fr); }
+  .match-row select, .placed-card { grid-column: 1; grid-row: auto; }
+}
+[data-drag-option] { touch-action: none; user-select: none; }
+.drag-ghost {
+  position: fixed; z-index: 20; pointer-events: none; list-style: none; display: block;
+  max-width: min(300px, 70vw); padding: 8px 12px; border-radius: 8px; border: 1px solid #91cabb;
+  background: var(--green-soft); color: #07594d; box-shadow: 0 4px 15px #11243a26;
+}
