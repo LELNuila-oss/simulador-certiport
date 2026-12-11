@@ -1,4 +1,5 @@
 import { domains, questions } from "./questions.js";
+import { practicalQuestions } from "./practical-questions.js";
 import { createPerformanceReport } from "./report.js";
 
 const app = document.querySelector("#app");
@@ -11,12 +12,15 @@ document.querySelector(".credits-section [data-credit]").textContent = credits.s
 const storeKey = "it-specialist-cybersecurity-attempt-v1";
 const timeLimit = 50 * 60 * 1000;
 const letters = ["A", "B", "C", "D"];
-const questionById = new Map(questions.map(question => [question.id, question]));
+const selectionIds = new Set([7, 10, 16, 19, 21, 24, 26, 27, 28, 29, 31, 34, 36, 38, 40, 49]);
+const examQuestions = [...practicalQuestions, ...questions.filter(question => selectionIds.has(question.id))];
+const questionById = new Map([...questions, ...practicalQuestions].map(question => [question.id, question]));
 let attempt = readAttempt();
 let confirmAction;
 let filter = "all";
 let timerNode;
 let announcedWarning = false;
+let draggedOption = null;
 
 function escape(value) {
   return String(value).replace(/[&<>"']/g, character => ({
@@ -38,15 +42,22 @@ function readAttempt() {
     const value = JSON.parse(localStorage.getItem(storeKey));
     if (!value || !["exam", "results"].includes(value.phase) || !Array.isArray(value.items)) return null;
     const { items, started, deadline, ended, index, phase } = value;
-    if (items.length !== questions.length || new Set(items.map(item => item.id)).size !== questions.length) return null;
+    const bank = value.version === 2 ? examQuestions : questions;
+    const allowedIds = new Set(bank.map(question => question.id));
+    if (items.length !== bank.length || new Set(items.map(item => item.id)).size !== bank.length) return null;
     if (!Number.isInteger(started) || deadline !== started + timeLimit) return null;
     if (!Number.isInteger(index) || index < 0 || index >= items.length) return null;
     if (phase === "results" && (!Number.isInteger(ended) || ended < started || ended > deadline)) return null;
-    const validItems = items.every(item => questionById.has(item.id)
-      && Array.isArray(item.order) && item.order.length === letters.length
-      && letters.every((_, position) => item.order.includes(position))
-      && (item.selected === null || item.order.includes(item.selected))
-      && typeof item.marked === "boolean");
+    const validItems = items.every(item => {
+      if (!allowedIds.has(item.id) || typeof item.marked !== "boolean") return false;
+      const question = questionById.get(item.id);
+      if (!Array.isArray(item.order) || item.order.length !== question.options.length
+        || !question.options.every((_, index) => item.order.includes(index))) return false;
+      if (!question.targets) return item.selected === null || item.order.includes(item.selected);
+      if (!Array.isArray(item.selected) || item.selected.length !== question.targets.length) return false;
+      const placed = item.selected.filter(value => value !== null);
+      return new Set(placed).size === placed.length && placed.every(value => item.order.includes(value));
+    });
     return validItems ? value : null;
   } catch {
     return null;
@@ -64,9 +75,10 @@ function saveAttempt() {
 function begin() {
   const started = Date.now();
   attempt = {
-    phase: "exam", started, deadline: started + timeLimit, index: 0,
-    items: shuffled(questions).map(({ id }) => ({
-      id, order: shuffled(letters.map((_, index) => index)), selected: null, marked: false,
+    version: 2, phase: "exam", started, deadline: started + timeLimit, index: 0,
+    items: shuffled(examQuestions).map(({ id, targets, options }) => ({
+      id, order: shuffled(options.map((_, index) => index)),
+      selected: targets ? targets.map(() => null) : null, marked: false,
     })),
   };
   announcedWarning = false;
@@ -113,7 +125,7 @@ function renderHome() {
     <section class="hero" aria-labelledby="hero-title">
       <div>
         <h1 id="hero-title">Simulacro de Cybersecurity</h1>
-        <p class="hero-copy">Practica para IT Specialist con preguntas originales de los cinco dominios. Al entregar, revisa tus respuestas, la solución y la explicación de cada pregunta.</p>
+        <p class="hero-copy">Resuelve casos de logs y Cyber Kill Chain con ejercicios de arrastrar y soltar y preguntas de selección. Revisa las soluciones al entregar.</p>
         <div class="actions">
           <button class="button primary" type="button" data-action="begin">Iniciar simulacro</button>
           <a class="hero-about" href="#acerca">Acerca del simulador</a>
@@ -123,30 +135,67 @@ function renderHome() {
       <div class="hero-details">
         <h2>Formato de práctica</h2>
         <div class="metrics">
-          <div class="metric"><strong>${questions.length}</strong><span>preguntas</span></div>
+          <div class="metric"><strong>${examQuestions.length}</strong><span>preguntas</span></div>
           <div class="metric"><strong>50</strong><span>minutos</span></div>
           <div class="metric"><strong>${domains.length}</strong><span>dominios</span></div>
         </div>
+        <p class="format-note">${practicalQuestions.length} ejercicios de arrastrar y soltar · ${selectionIds.size} de selección</p>
       </div>
     </section>
     <section aria-labelledby="domains-title">
       <h2 class="section-heading" id="domains-title">Dominios evaluados</h2>
       <ul class="domain-list">
         ${domains.map(domain => `<li><h3>${escape(domain.name)}</h3>
-          <span class="domain-count">${questions.filter(question => question.domain === domain.id).length} preguntas</span></li>`).join("")}
+          <span class="domain-count">${examQuestions.filter(question => question.domain === domain.id).length} preguntas</span></li>`).join("")}
       </ul>
     </section>`;
 }
 
 function answeredCount() {
-  return attempt.items.filter(item => item.selected !== null).length;
+  return attempt.items.filter(item => completionStatus(item) === "complete").length;
+}
+
+function completionStatus(item) {
+  if (!Array.isArray(item.selected)) return item.selected === null ? "empty" : "complete";
+  const placed = item.selected.filter(value => value !== null).length;
+  if (placed === 0) return "empty";
+  return placed === item.selected.length ? "complete" : "partial";
 }
 
 function jumpMarkup(item, index) {
-  const label = [`Pregunta ${index + 1}`, item.selected === null ? "sin responder" : "respondida"];
+  const status = completionStatus(item);
+  const labels = { empty: "sin responder", partial: "incompleta", complete: "respondida" };
+  const label = [`Pregunta ${index + 1}`, labels[status]];
   if (item.marked) label.push("marcada");
   const current = attempt.index === index ? ' aria-current="step"' : "";
-  return `<button class="jump ${item.selected === null ? "" : "answered"} ${item.marked ? "flag" : ""}" type="button" data-jump="${index}" aria-label="${label.join(", ")}"${current}>${index + 1}</button>`;
+  return `<button class="jump ${status === "complete" ? "answered" : status} ${item.marked ? "flag" : ""}" type="button" data-jump="${index}" aria-label="${label.join(", ")}"${current}>${index + 1}</button>`;
+}
+
+function evidenceMarkup(question) {
+  if (!question.evidence?.length) return "";
+  return `<pre class="evidence" aria-label="Evidencia del caso">${escape(question.evidence.join("\n"))}</pre>`;
+}
+
+function matchingMarkup(question, item) {
+  const available = item.order.filter(option => !item.selected.includes(option));
+  return `
+    <p class="match-help" id="match-help">Arrastra las tarjetas a sus destinos o usa los menús. Completa todas las filas para puntuar.</p>
+    <ul class="match-bank" aria-label="Tarjetas disponibles">
+      ${available.map(option => `<li data-drag-option="${option}">${escape(question.options[option])}</li>`).join("") || "<li>Todas las tarjetas están asignadas.</li>"}
+    </ul>
+    <div class="match-rows" aria-describedby="match-help">
+      ${question.targets.map((target, slot) => {
+        const placed = item.selected[slot];
+        return `<div class="match-row" data-drop-slot="${slot}">
+          <label for="match-slot-${slot}">${escape(target)}</label>
+          ${placed === null ? "" : `<span class="placed-card" data-drag-option="${placed}">${escape(question.options[placed])}</span>`}
+          <select id="match-slot-${slot}" data-match-slot="${slot}">
+            <option value="">Seleccionar tarjeta</option>
+            ${item.order.map(option => `<option value="${option}" ${placed === option ? "selected" : ""}>${escape(question.options[option])}</option>`).join("")}
+          </select>
+        </div>`;
+      }).join("")}
+    </div>`;
 }
 
 function renderExam(moveFocus = false) {
@@ -173,14 +222,15 @@ function renderExam(moveFocus = false) {
     <div class="exam-layout">
       <section class="card" aria-labelledby="question-text">
         <h2 class="question-text" id="question-text" tabindex="-1">${escape(question.stem)}</h2>
-        <fieldset class="choices">
+        ${evidenceMarkup(question)}
+        ${question.targets ? `<div id="matching">${matchingMarkup(question, item)}</div>` : `<fieldset class="choices">
           <legend class="hidden-visually">Selecciona una respuesta</legend>
           ${item.order.map((option, position) => `<label class="choice">
               <input class="hidden-visually" type="radio" name="choice" value="${option}" ${item.selected === option ? "checked" : ""}>
               <span class="option-key" aria-hidden="true">${letters[position]}</span>
               <span>${escape(question.options[option])}</span>
             </label>`).join("")}
-        </fieldset>
+        </fieldset>`}
         <div class="exam-actions">
           <div class="actions">
             <button class="button secondary" type="button" data-action="previous" ${index ? "" : "disabled"}>Anterior</button>
@@ -194,7 +244,7 @@ function renderExam(moveFocus = false) {
       <details class="navigator" id="navigator" ${navigatorOpen ? "open" : ""}>
         <summary>Navegar por preguntas</summary>
         <div class="grid" id="question-grid">${items.map(jumpMarkup).join("")}</div>
-        <p class="legend">Verde · respondida. Punto · marcada.</p>
+        <p class="legend">Verde · respondida. Ámbar · incompleta. Punto · marcada.</p>
         <button class="button secondary" type="button" data-action="deliver">Entregar simulacro</button>
       </details>
     </div>`;
@@ -218,12 +268,31 @@ function updateNavigationItem(index) {
 
 function check(item) {
   const question = questionById.get(item.id);
+  if (question.targets) {
+    if (completionStatus(item) === "empty") return "blank";
+    return item.selected.every((option, index) => option === index) ? "correct" : "wrong";
+  }
   return item.selected === null ? "blank" : item.selected === question.correct ? "correct" : "wrong";
 }
 
 function formatAnswer(item, value) {
   if (value === null) return "Sin responder";
   return `${letters[item.order.indexOf(value)]}. ${questionById.get(item.id).options[value]}`;
+}
+
+function reviewAnswer(question, item) {
+  if (!question.targets) {
+    return `<p><strong>Tu respuesta</strong> · ${escape(formatAnswer(item, item.selected))}</p>
+      <p><strong>Respuesta correcta</strong> · ${escape(formatAnswer(item, question.correct))}</p>`;
+  }
+  return `<ul class="review-matches">${question.targets.map((target, index) => {
+    const placed = item.selected[index];
+    return `<li>
+      <strong>${escape(target)}</strong>
+      <span>Tu respuesta · ${placed === null ? "Sin asignar" : escape(question.options[placed])}</span>
+      <span>Respuesta correcta · ${escape(question.options[index])}</span>
+    </li>`;
+  }).join("")}</ul>`;
 }
 
 function renderReview() {
@@ -237,8 +306,8 @@ function renderReview() {
     return `<details class="review-item">
       <summary><span>${index + 1}. ${escape(question.stem)}</span> <span class="status ${status}">${statuses[status]}</span></summary>
       <div class="review-body">
-        <p><strong>Tu respuesta</strong> · ${escape(formatAnswer(item, item.selected))}</p>
-        <p><strong>Respuesta correcta</strong> · ${escape(formatAnswer(item, question.correct))}</p>
+        ${evidenceMarkup(question)}
+        ${reviewAnswer(question, item)}
         <p class="explanation">${escape(question.explanation)}</p>
         <p class="result-msg">Objetivo ${escape(question.objective)} · ${escape(domains.find(domain => domain.id === question.domain).name)}</p>
       </div></details>`;
@@ -252,7 +321,7 @@ function renderReview() {
 function performanceSummary() {
   const total = attempt.items.length;
   const correct = attempt.items.filter(item => check(item) === "correct").length;
-  const blanks = total - answeredCount();
+  const blanks = attempt.items.filter(item => check(item) === "blank").length;
   return {
     total, correct, blanks,
     incorrect: total - correct - blanks,
@@ -299,7 +368,7 @@ function renderResults(moveFocus = false) {
         <h2 id="score-title">Puntuación de práctica</h2>
         <p class="score">${summary.percentage} %</p>
         <p class="score-sub">${summary.correct} de ${summary.total} correctas</p>
-        <div class="score-meta"><span>${summary.blanks} sin responder</span><span>Tiempo · ${summary.elapsed}</span></div>
+        <div class="score-meta"><span>${summary.incorrect} incorrectas</span><span>${summary.blanks} sin responder</span><span>Tiempo · ${summary.elapsed}</span></div>
       </section>
       <section class="card" aria-labelledby="domain-results-title">
         <h2 id="domain-results-title">Resultados por dominio</h2>
@@ -375,7 +444,7 @@ app.addEventListener("click", event => {
     case "deliver": {
       const pending = attempt.items.length - answeredCount();
       const description = pending
-        ? `Te quedan ${pending} ${pending === 1 ? "pregunta sin responder" : "preguntas sin responder"}. Al entregar verás el resultado y las explicaciones.`
+        ? `Te quedan ${pending} ${pending === 1 ? "pregunta sin completar" : "preguntas sin completar"}. Al entregar verás el resultado y las explicaciones.`
         : "Respondiste todas las preguntas. Al entregar verás el resultado y las explicaciones.";
       ask("Entregar simulacro", description, "Entregar ahora", () => submit());
       break;
@@ -397,23 +466,95 @@ app.addEventListener("click", event => {
 
 app.addEventListener("change", event => {
   const input = event.target;
+  if (input.matches("[data-match-slot]")) {
+    placeOption(Number(input.dataset.matchSlot), input.value === "" ? null : Number(input.value));
+  }
   if (input.matches('input[name="choice"]') && attempt?.phase === "exam") {
     if (Date.now() >= attempt.deadline) {
       submit("timeout");
       return;
     }
     attempt.items[attempt.index].selected = Number(input.value);
-    saveAttempt();
-    const completed = answeredCount();
-    document.querySelector("#completion").value = completed;
-    document.querySelector("#answer-count").textContent = `${completed} de ${attempt.items.length} respondidas`;
-    updateNavigationItem(attempt.index);
+    updateProgress();
   }
   if (input.id === "review-filter") {
     filter = input.value;
     renderReview();
   }
 });
+
+function updateProgress() {
+  saveAttempt();
+  const completed = answeredCount();
+  document.querySelector("#completion").value = completed;
+  document.querySelector("#answer-count").textContent = `${completed} de ${attempt.items.length} respondidas`;
+  updateNavigationItem(attempt.index);
+}
+
+function placeOption(slot, option) {
+  if (attempt?.phase !== "exam") return;
+  if (Date.now() >= attempt.deadline) {
+    submit("timeout");
+    return;
+  }
+  const item = attempt.items[attempt.index];
+  if (!Array.isArray(item.selected) || slot < 0 || slot >= item.selected.length
+    || (option !== null && !item.order.includes(option))) return;
+  if (option !== null) {
+    const previousSlot = item.selected.indexOf(option);
+    if (previousSlot >= 0) item.selected[previousSlot] = null;
+  }
+  item.selected[slot] = option;
+  const question = questionById.get(item.id);
+  document.querySelector("#matching").innerHTML = matchingMarkup(question, item);
+  document.querySelector(`#match-slot-${slot}`).focus({ preventScroll: true });
+  updateProgress();
+}
+
+app.addEventListener("pointerdown", event => {
+  const card = event.target.closest("[data-drag-option]");
+  if (!card || event.button !== 0 || draggedOption || attempt?.phase !== "exam") return;
+  const ghost = card.cloneNode(true);
+  ghost.removeAttribute("data-drag-option");
+  ghost.classList.add("drag-ghost");
+  ghost.setAttribute("aria-hidden", "true");
+  document.body.append(ghost);
+  draggedOption = {
+    pointerId: event.pointerId, item: attempt.items[attempt.index],
+    option: Number(card.dataset.dragOption), ghost, target: null,
+  };
+  app.setPointerCapture(event.pointerId);
+  moveCard(event);
+});
+
+function moveCard(event) {
+  if (!draggedOption || draggedOption.pointerId !== event.pointerId) return;
+  const { ghost, target } = draggedOption;
+  ghost.style.left = `${event.clientX + 12}px`;
+  ghost.style.top = `${event.clientY + 12}px`;
+  const next = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-drop-slot]") ?? null;
+  if (target === next) return;
+  target?.classList.remove("drop-active");
+  next?.classList.add("drop-active");
+  draggedOption.target = next;
+}
+
+function finishDrag(event) {
+  if (!draggedOption || draggedOption.pointerId !== event.pointerId) return;
+  if (event.type === "pointerup") moveCard(event);
+  const { ghost, target, option, item } = draggedOption;
+  draggedOption = null;
+  ghost.remove();
+  target?.classList.remove("drop-active");
+  if (event.type === "pointerup" && target && attempt?.phase === "exam" && item === attempt.items[attempt.index]) {
+    placeOption(Number(target.dataset.dropSlot), option);
+  }
+}
+
+app.addEventListener("pointermove", moveCard);
+app.addEventListener("pointerup", finishDrag);
+app.addEventListener("pointercancel", finishDrag);
+app.addEventListener("lostpointercapture", finishDrag);
 
 if (attempt?.phase === "exam") renderExam();
 else if (attempt?.phase === "results") renderResults();

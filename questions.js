@@ -306,7 +306,7 @@ export const questions = [
     "id": 21,
     "domain": 5,
     "objective": "5.1",
-    "stem": "Una regla genera una alerta por una copia de seguridad programada. El analista confirma la tarea autorizada y que no hubo actividad maliciosa. ¿Cómo clasifica la alerta?",
+    "stem": "Una regla diseñada para detectar actividad maliciosa genera una alerta durante una copia de seguridad programada. El analista confirma que la tarea estaba autorizada y que no hubo actividad maliciosa. ¿Cómo clasifica la alerta?",
     "options": [
       "Falso positivo",
       "Falso negativo",
